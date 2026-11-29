@@ -96,7 +96,8 @@ input{accent-color:#a78bfa;width:19px;height:19px}
 .btn:hover:not(:disabled):before{left:120%}.btn:hover:not(:disabled){transform:translateY(-3px);filter:saturate(1.2);box-shadow:0 15px 36px rgba(125,92,244,.36)}
 .btn.ghost{background:rgba(167,139,250,.08);border:1px solid rgba(167,139,250,.45);color:var(--tx);box-shadow:none}
 #go{min-height:62px;font-size:18px!important;border-radius:18px!important;letter-spacing:.4px}
-#quiz .meta{font-size:13px;letter-spacing:.3px}#md{color:#54e3cb!important}
+#quiz .meta{font-size:13px;letter-spacing:.3px}
+#checkpoint{margin-top:20px;padding:22px;border:1px solid rgba(167,139,250,.4);border-radius:22px;background:linear-gradient(135deg,rgba(112,78,220,.18),rgba(22,190,170,.12));box-shadow:0 18px 50px rgba(0,0,0,.22);animation:feedbackIn .35s ease both}#checkpoint h2{font-size:22px;margin-bottom:6px}#checkpoint p{color:var(--mu);margin:4px 0 16px}#checkpoint .actions{display:flex;gap:10px;flex-wrap:wrap}#checkpoint .actions button{flex:1;min-width:150px}#md{color:#54e3cb!important}
 .track{height:12px;background:rgba(151,169,220,.13);border:1px solid rgba(151,169,220,.12);border-radius:30px;margin-bottom:22px;overflow:hidden}
 #bar{background:linear-gradient(90deg,#9272ff,#b49aff 45%,#45e3ca);box-shadow:0 0 18px rgba(127,105,255,.6);position:relative}
 #bar:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:progressshine 2.2s linear infinite}
@@ -152,6 +153,7 @@ input{accent-color:#a78bfa;width:19px;height:19px}
   <p class="sub" id="hint" style="margin:0 0 10px" hidden>يمكن اختيار أكثر من جواب، ثم اضغط «تأكيد الجواب» في وضع التدريب.</p>
   <div class="card"><h2 id="qt"></h2><div id="opts"></div><div id="feedback" class="feedback" hidden></div></div>
   <div class="nav"><button class="btn ghost" id="prev">السابق</button><button class="btn" id="next">التالي</button></div>
+  <div id="checkpoint" hidden><h2 id="checkpointTitle">أكملت المجموعة!</h2><p id="checkpointText"></p><div class="actions"><button class="btn" id="continueGroup">المجموعة التالية +50 سؤال</button><button class="btn ghost" id="stopGroups">كفى، عرض النتيجة</button></div></div>
 </section>
 
 <section id="result" hidden>
@@ -183,7 +185,8 @@ function start(){
   let items=d.q.map(q=>({q:q.q,explanation:q.explanation||'',o:q.o.map((t,k)=>({t,c:q.a.includes(k)}))}));
   if($('#sq').checked)items=sh(items);
   if($('#so').checked)items.forEach(it=>{if(it.o.length<3)return;const last=d.fix?it.o[it.o.length-1]:null;const pn=o=>o===last||/^(Aucun|Tous|Les deux)/.test(o.t);it.o=sh(it.o.filter(o=>!pn(o))).concat(it.o.filter(pn))});
-  S={d,mode:document.querySelector('input[name=mode]:checked').value,items,i:0,pick:items.map(()=>[]),done:items.map(()=>false)};
+  S={d,mode:document.querySelector('input[name=mode]:checked').value,items,i:0,groupStart:0,completed:0,pick:items.map(()=>[]),done:items.map(()=>false)};
+  $('#checkpoint').hidden=true;
   render();show('quiz');
 }
 function opt(o,k,cls){
@@ -195,10 +198,11 @@ function opt(o,k,cls){
 }
 function goodCurrent(it,p){return it.o.every((o,k)=>o.c===p.includes(k))}
 function render(){
-  const n=S.items.length,it=S.items[S.i],p=S.pick[S.i],prac=S.mode==='practice',dn=prac&&S.done[S.i],mu=S.d.multi;
-  $('#cnt').textContent='السؤال '+(S.i+1)+' من '+n;
-  $('#md').textContent=S.d.name+' · '+(prac?'وضع التدريب':'وضع الامتحان');
-  $('#bar').style.width=(S.i/n*100)+'%';
+  const n=S.items.length,groupEnd=Math.min(S.groupStart+50,n),groupCount=groupEnd-S.groupStart,it=S.items[S.i],p=S.pick[S.i],prac=S.mode==='practice',dn=prac&&S.done[S.i],mu=S.d.multi;
+  $('#checkpoint').hidden=true;
+  $('#cnt').textContent='المجموعة '+(Math.floor(S.groupStart/50)+1)+' · السؤال '+(S.i-S.groupStart+1)+' من '+groupCount;
+  $('#md').textContent=S.d.name+' · '+(prac?'وضع التدريب':'وضع الامتحان')+' · '+S.completed+' / '+n;
+  $('#bar').style.width=((S.i-S.groupStart+1)/groupCount*100)+'%';
   $('#qt').textContent=it.q;$('#qt').dir=S.d.lang==='fr'?'ltr':'rtl';$('#hint').hidden=!mu;
   const box=$('#opts');box.innerHTML='';
   it.o.forEach((o,k)=>{
@@ -221,17 +225,33 @@ function render(){
     if(it.explanation) parts.push('التفسير: '+it.explanation);
     fb.textContent=parts.join('\n');
   }
-  $('#prev').disabled=S.i===0;
+  $('#prev').disabled=S.i===S.groupStart;
   $('#next').disabled=!p.length;
-  $('#next').textContent=(prac&&mu&&!dn)?'تأكيد الجواب':(S.i===n-1?'إنهاء الاختبار':'السؤال التالي');
+  $('#next').textContent=(prac&&mu&&!dn)?'تأكيد الجواب':(S.i===groupEnd-1?'إنهاء المجموعة':'السؤال التالي');
 }
 $('#next').onclick=()=>{
   if(S.mode==='practice'&&S.d.multi&&!S.done[S.i]){S.done[S.i]=true;render();return}
-  S.i<S.items.length-1?(S.i++,render(),scrollTo(0,0)):finish();
+  const groupEnd=Math.min(S.groupStart+50,S.items.length);
+  if(S.i<groupEnd-1){S.i++;render();scrollTo(0,0)}else showCheckpoint(groupEnd);
 };
-$('#prev').onclick=()=>{S.i--;render();scrollTo(0,0)};
+$('#prev').onclick=()=>{if(S.i>S.groupStart){S.i--;render();scrollTo(0,0)}};
 const good=i=>S.items[i].o.every((o,k)=>o.c===S.pick[i].includes(k));
+function showCheckpoint(groupEnd){
+  S.completed=groupEnd;
+  const start=S.groupStart,c=S.items.slice(start,groupEnd).filter((_,j)=>good(start+j)).length,n=groupEnd-start;
+  const nextExists=groupEnd<S.items.length;
+  $('#checkpointTitle').textContent='أكملت المجموعة '+(Math.floor(start/50)+1)+'! 🎉';
+  $('#checkpointText').textContent='نتيجتك في هذه المجموعة: '+c+' من '+n+' صحيحة. '+(nextExists?'واش بغيتي توقف هنا وتشوف النتيجة، ولا تكمل بـ 50 سؤال إضافي؟':'وصلت لنهاية جميع الأسئلة.');
+  $('#continueGroup').hidden=!nextExists;
+  $('#checkpoint').hidden=false;
+  $('#next').disabled=true;
+  $('#prev').disabled=true;
+  $('#checkpoint').scrollIntoView({behavior:'smooth',block:'center'});
+}
+$('#continueGroup').onclick=()=>{S.groupStart=S.completed;S.i=S.groupStart;render();scrollTo(0,0)};
+$('#stopGroups').onclick=finish;
 function finish(){
+  S.items=S.items.slice(0,S.completed);
   const n=S.items.length,c=S.items.filter((_,i)=>good(i)).length,pc=Math.round(c/n*100);
   $('#pct').textContent=pc+'%';
   $('#sc').textContent=c+' / '+n;$('#cn').textContent=c;$('#wn').textContent=n-c;
